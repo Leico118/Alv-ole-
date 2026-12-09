@@ -1,15 +1,14 @@
 name: Compiler Alveole
-
 on:
   push:
   workflow_dispatch:
-
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Decompresser le zip et ranger les fichiers
         run: |
           set -e
@@ -22,7 +21,6 @@ jobs:
           mv method.xml src/main/res/xml/
           mv icone.xml src/main/res/drawable/
           mv argot.txt src/main/assets/
-
       - name: Telecharger le dictionnaire francais
         run: |
           curl -fsSL https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/fr/fr_full.txt | head -n 120000 > src/main/assets/fr.txt || true
@@ -30,28 +28,31 @@ jobs:
             curl -fsSL https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/fr/fr_50k.txt -o src/main/assets/fr.txt
           fi
           echo "Mots dans le dictionnaire : $(wc -l < src/main/assets/fr.txt)"
-          head -n 5 src/main/assets/fr.txt
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-
       - name: Compiler
         run: gradle assembleRelease --no-daemon --stacktrace
-
-      - name: Renommer l'APK
+      - name: Renommer les APK
         run: |
           V=$(grep 'versionName' build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          VM=$(grep 'versionName' maj/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           echo "V=$V" >> $GITHUB_ENV
           mkdir sortie
           cp "$(find build/outputs/apk/release -name '*.apk' | head -n 1)" "sortie/Alveole-$V.apk"
-
+          cp "$(find maj/build/outputs/apk/release -name '*.apk' | head -n 1)" "sortie/AlveoleMAJ-$VM.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: Alveole-${{ env.V }}
           path: sortie/*.apk
+      - name: Publier la mise a jour
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.V }}
+          name: Alvéole ${{ env.V }}
+          files: sortie/*.apk
+          make_latest: true
