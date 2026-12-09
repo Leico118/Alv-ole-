@@ -12,7 +12,12 @@ jobs:
       - name: Decompresser le zip et ranger les fichiers
         run: |
           set -e
-          ZIP=$(ls Alveole-*.zip | sort -V | tail -n 1)
+          ZIP=""
+          for z in $(ls Alveole-*.zip | sort -V -r); do
+            if unzip -l "$z" | grep -q '\.kt$'; then ZIP="$z"; break; fi
+            echo "Ignore $z (pas de code dedans)"
+          done
+          if [ -z "$ZIP" ]; then echo "Aucun zip avec le code trouve"; exit 1; fi
           echo "Zip utilise : $ZIP"
           unzip -o "$ZIP"
           mkdir -p src/main/java/ch/leico/alveole src/main/res/xml src/main/res/drawable src/main/assets
