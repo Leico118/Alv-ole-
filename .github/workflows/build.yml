@@ -40,11 +40,16 @@ jobs:
       - name: Renommer les APK
         run: |
           V=$(grep 'versionName' build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
-          VM=$(grep 'versionName' maj/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           echo "V=$V" >> $GITHUB_ENV
-          mkdir sortie
+          mkdir -p sortie
           cp "$(find build/outputs/apk/release -name '*.apk' | head -n 1)" "sortie/Alveole-$V.apk"
-          cp "$(find maj/build/outputs/apk/release -name '*.apk' | head -n 1)" "sortie/AlveoleMAJ-$VM.apk"
+          if [ -f maj/build.gradle.kts ] && [ -d maj/build/outputs/apk/release ]; then
+            VM=$(grep 'versionName' maj/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+            cp "$(find maj/build/outputs/apk/release -name '*.apk' | head -n 1)" "sortie/AlveoleMAJ-$VM.apk"
+          else
+            echo "Pas d'appli MAJ dans ce zip"
+          fi
+          ls -l sortie
       - uses: actions/upload-artifact@v4
         with:
           name: Alveole-${{ env.V }}
