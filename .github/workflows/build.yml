@@ -51,18 +51,19 @@ jobs:
           mkdir -p src/main/jniLibs/arm64-v8a
           cp build-voix/b/libalveole_voix.so src/main/jniLibs/arm64-v8a/
           ls -l src/main/jniLibs/arm64-v8a
-      - name: Verifier le modele de dictee sur GitHub
+      - name: Verifier les modeles de dictee sur GitHub
         continue-on-error: true
         run: |
-          if curl -sfIL -o /dev/null "https://github.com/${{ github.repository }}/releases/download/modele-voix/ggml-small-q5_1.bin"; then
-            echo "Modele deja publie"
-          else
-            echo "Modele absent : on le telecharge"
-            mkdir -p modele
-            curl -fL --retry 3 -o modele/ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
-            ls -l modele
-            echo "MODELE=1" >> $GITHUB_ENV
-          fi
+          mkdir -p modele
+          for M in ggml-small-q5_1.bin ggml-large-v3-turbo-q5_0.bin; do
+            if curl -sfIL -o /dev/null "https://github.com/${{ github.repository }}/releases/download/modele-voix/$M"; then
+              echo "$M deja publie"
+            else
+              echo "$M absent : on le telecharge"
+              curl -fL --retry 3 -o "modele/$M" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$M" && echo "MODELE=1" >> $GITHUB_ENV || rm -f "modele/$M"
+            fi
+          done
+          ls -l modele
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -102,8 +103,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: modele-voix
-          name: Modèle de dictée (Whisper small, français)
+          name: Modèles de dictée (Whisper, français)
           body: Fichier téléchargé une seule fois par l'appli Alvéole pour la dictée vocale hors ligne. Ce n'est pas une version de l'appli.
-          files: modele/ggml-small-q5_1.bin
+          files: modele/*.bin
           prerelease: true
           make_latest: false
