@@ -33,6 +33,36 @@ jobs:
             curl -fsSL https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/fr/fr_50k.txt -o src/main/assets/fr.txt
           fi
           echo "Mots dans le dictionnaire : $(wc -l < src/main/assets/fr.txt)"
+      - name: Compiler la dictee vocale (whisper.cpp, sur le telephone)
+        run: |
+          set -e
+          if [ ! -f src/main/voix/CMakeLists.txt ]; then echo "Pas de dictee dans ce zip"; exit 0; fi
+          NDK="$ANDROID_HOME/ndk/28.0.13004108"
+          if [ ! -d "$NDK" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.0.13004108" > /dev/null
+          fi
+          git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git build-voix/whisper.cpp
+          cmake -S src/main/voix -B build-voix/b \
+            -DWHISPER_DIR="$PWD/build-voix/whisper.cpp" \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-voix/b --target alveole_voix -j4
+          mkdir -p src/main/jniLibs/arm64-v8a
+          cp build-voix/b/libalveole_voix.so src/main/jniLibs/arm64-v8a/
+          ls -l src/main/jniLibs/arm64-v8a
+      - name: Verifier le modele de dictee sur GitHub
+        continue-on-error: true
+        run: |
+          if curl -sfIL -o /dev/null "https://github.com/${{ github.repository }}/releases/download/modele-voix/ggml-small-q5_1.bin"; then
+            echo "Modele deja publie"
+          else
+            echo "Modele absent : on le telecharge"
+            mkdir -p modele
+            curl -fL --retry 3 -o modele/ggml-small-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+            ls -l modele
+            echo "MODELE=1" >> $GITHUB_ENV
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -66,3 +96,14 @@ jobs:
           name: Alvéole ${{ env.V }}
           files: sortie/*.apk
           make_latest: true
+      - name: Publier le modele de dictee (une seule fois)
+        if: env.MODELE == '1'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: modele-voix
+          name: Modèle de dictée (Whisper small, français)
+          body: Fichier téléchargé une seule fois par l'appli Alvéole pour la dictée vocale hors ligne. Ce n'est pas une version de l'appli.
+          files: modele/ggml-small-q5_1.bin
+          prerelease: true
+          make_latest: false
